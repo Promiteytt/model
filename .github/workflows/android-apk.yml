@@ -4,8 +4,10 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'android/**'
-      - 'test-gpt/android/**'
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - '**/gradle.properties'
+      - '**/src/main/**'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -29,14 +31,30 @@ jobs:
         id: project
         shell: bash
         run: |
-          if [ -f android/settings.gradle ]; then
-            echo 'directory=android' >> "$GITHUB_OUTPUT"
-          elif [ -f test-gpt/android/settings.gradle ]; then
-            echo 'directory=test-gpt/android' >> "$GITHUB_OUTPUT"
-          else
-            echo 'Android project missing: expected android/settings.gradle or test-gpt/android/settings.gradle' >&2
+          projects=()
+          while IFS= read -r -d '' settings; do
+            directory="$(dirname "$settings")"
+            if [ -f "$directory/app/src/main/AndroidManifest.xml" ] &&
+               { [ -f "$directory/app/build.gradle" ] || [ -f "$directory/app/build.gradle.kts" ]; }; then
+              projects+=("$directory")
+            fi
+          done < <(find . -type d \( -name .git -o -name .gradle -o -name build \) -prune -o \
+            -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print0)
+
+          if [ "${#projects[@]}" -eq 0 ]; then
+            echo '::error::Android sources not found. Upload the complete android folder, including settings.gradle, app/build.gradle and app/src/main/AndroidManifest.xml. An uploaded ZIP must be extracted first.'
+            echo 'Gradle and manifest files present in this checkout:'
+            find . -type d \( -name .git -o -name .gradle -o -name build \) -prune -o \
+              -type f \( -name '*.gradle' -o -name '*.gradle.kts' -o -name AndroidManifest.xml \) -print
             exit 1
           fi
+          if [ "${#projects[@]}" -ne 1 ]; then
+            echo '::error::Multiple Android projects found. Keep only the AstraVoice Android project in this repository.'
+            printf '%s\n' "${projects[@]}"
+            exit 1
+          fi
+          echo "directory=${projects[0]}" >> "$GITHUB_OUTPUT"
+          printf 'Android project: %s\n' "${projects[0]}"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
