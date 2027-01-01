@@ -64,6 +64,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default includes the discontinued SDK package "tools".
+          packages: 'platform-tools'
 
       - name: Install Android SDK 35
         run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
